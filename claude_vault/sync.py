@@ -161,7 +161,8 @@ class SyncEngine:
 
                     # Always generate the summary; model tags only fill in when there are < 2
                     metadata = self.tag_generator.generate_metadata(conv)
-                    conv.summary = metadata["summary"]
+                    if metadata.get("summary"):
+                        conv.summary = metadata["summary"]
                     if not conv.tags or len(conv.tags) < 2:
                         conv.tags = metadata["tags"]
 
