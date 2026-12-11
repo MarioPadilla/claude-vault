@@ -783,3 +783,34 @@ def test_dry_run_does_not_touch_the_search_index(tmp_path):
     _sync_with_analysis(engine, export_file, changed, _analysed(), dry_run=True)
 
     assert _index_chunks(engine) == ["first version"]
+
+
+def test_same_title_and_date_do_not_overwrite_each_other(tmp_path):
+    """Two conversations with the same date and title each keep their own file,
+    and a re-sync leaves both alone."""
+    export_file = tmp_path / "conversations.json"
+    export_file.write_text("[]")
+    (tmp_path / ".claude-vault").mkdir()
+    (tmp_path / "conversations").mkdir()
+
+    def convs(*_a, **_k):
+        return [
+            _make_conv("first", uuid="aaaaaaaa-1111", title="hello"),
+            _make_conv("second", uuid="bbbbbbbb-2222", title="hello"),
+        ]
+
+    engine = SyncEngine(tmp_path)
+    meta = {"tags": ["t1", "t2"], "summary": "s"}
+    with patch.object(engine.parser, "parse", side_effect=convs), patch.object(
+        engine.tag_generator, "generate_metadata", return_value=meta
+    ):
+        assert engine.sync(export_file)["new"] == 2
+        files = sorted((tmp_path / "conversations").glob("*.md"))
+        assert len(files) == 2
+        texts = [f.read_text() for f in files]
+        assert any("first" in t for t in texts)
+        assert any("second" in t for t in texts)
+
+        again = engine.sync(export_file)
+        assert again["unchanged"] == 2
+        assert len(list((tmp_path / "conversations").glob("*.md"))) == 2
