@@ -155,3 +155,15 @@ def test_queued_message_typed_by_user_is_kept_but_other_origins_are_not(tmp_path
     conv = ClaudeCodeHistoryParser().parse(path)[0]
     texts = [m.content for m in conv.messages]
     assert texts == ["start", "typed mid-task", "typed, human origin"]
+
+
+def test_forked_session_gets_its_own_id(tmp_path):
+    """A fork's transcript can start with the original's sessionId; the two
+    must still be separate conversations."""
+    original = tmp_path / ".claude" / "projects" / "p" / "orig-id.jsonl"
+    fork = tmp_path / ".claude" / "projects" / "p" / "fork-id.jsonl"
+    _write_session_jsonl(original, "orig-id", "hello")
+    _write_session_jsonl(fork, "orig-id", "hello")  # copied header
+
+    ids = {c.id for c in ClaudeCodeHistoryParser().parse(tmp_path / ".claude")}
+    assert ids == {"orig-id", "fork-id"}

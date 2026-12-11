@@ -84,7 +84,6 @@ class ClaudeCodeHistoryParser:
         """Parse a single session JSONL file"""
 
         entries = []
-        session_id = None
 
         # Read all entries from JSONL file
         with open(jsonl_path, encoding="utf-8") as f:
@@ -111,8 +110,6 @@ class ClaudeCodeHistoryParser:
                         continue
 
                     entries.append(entry)
-                    if not session_id:
-                        session_id = entry.get("sessionId")
 
                 except json.JSONDecodeError as e:
                     print(f"Warning: Failed to parse line: {e}")
@@ -165,7 +162,9 @@ class ClaudeCodeHistoryParser:
             updated_at = created_at
 
         return Conversation(
-            id=session_id or jsonl_path.stem,
+            # The filename is the session's own ID. A fork's first sessionId can
+            # be the original's, which made the two overwrite each other.
+            id=jsonl_path.stem,
             title=title,
             messages=messages,
             created_at=created_at,

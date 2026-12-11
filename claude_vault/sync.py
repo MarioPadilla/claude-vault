@@ -148,7 +148,7 @@ class SyncEngine:
                         )
                     ):
                         existing_path = self.vault_path / existing["file_path"]
-                        if existing_path.exists():
+                        if self._owns_path(existing_path, conv.id):
                             if pii_fingerprint and existing["metadata"].get(
                                 "skipped_sensitive"
                             ):
@@ -280,8 +280,8 @@ class SyncEngine:
                         file_path = self.vault_path / existing["file_path"]
 
                         # Check if file exists
-                        if not file_path.exists():
-                            # File deleted - recreate it [3]
+                        if not self._owns_path(file_path, conv.id):
+                            # File deleted or taken over by another conversation - recreate it [3]
                             file_path = self._generate_path(conv)
                             action = "recreated"
                             results["recreated"] += 1
@@ -371,7 +371,32 @@ class SyncEngine:
         safe_title = safe_title[:50]  # Limit length
 
         filename = f"{date_str}-{safe_title}.md"
-        return self.conversations_dir / filename
+        return self._unique_path(self.conversations_dir / filename, conversation.id)
+
+    @staticmethod
+    def _owns_path(path: Path, uuid: str) -> bool:
+        """True if path exists and its frontmatter uuid is this conversation's.
+
+        A file we can't read a uuid from counts as ours: never move away from
+        something we can't prove belongs to someone else.
+        """
+        if not path.exists():
+            return False
+        with open(path, encoding="utf-8", errors="replace") as f:
+            if f.readline().strip() != "---":
+                return True
+            for line in f:
+                if line.strip() == "---":
+                    break
+                if line.startswith("uuid:"):
+                    return line[5:].strip().strip("'\"") == uuid
+        return True
+
+    def _unique_path(self, path: Path, uuid: str) -> Path:
+        """Add a short ID to the filename if another conversation holds it"""
+        if path.exists() and not self._owns_path(path, uuid):
+            return path.with_name(f"{path.stem}-{uuid[:8]}.md")
+        return path
 
     def _invalidate_embeddings(self, conversation_id: str) -> None:
         """Drop the search index entries built from a file that was just rewritten.
