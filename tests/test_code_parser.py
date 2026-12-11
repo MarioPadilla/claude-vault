@@ -122,3 +122,15 @@ def test_code_history_parsing():
 
 if __name__ == "__main__":
     test_code_history_parsing()
+
+
+def test_forked_session_gets_its_own_id(tmp_path):
+    """A fork's transcript can start with the original's sessionId; the two
+    must still be separate conversations."""
+    original = tmp_path / ".claude" / "projects" / "p" / "orig-id.jsonl"
+    fork = tmp_path / ".claude" / "projects" / "p" / "fork-id.jsonl"
+    _write_session_jsonl(original, "orig-id", "hello")
+    _write_session_jsonl(fork, "orig-id", "hello")  # copied header
+
+    ids = {c.id for c in ClaudeCodeHistoryParser().parse(tmp_path / ".claude")}
+    assert ids == {"orig-id", "fork-id"}
