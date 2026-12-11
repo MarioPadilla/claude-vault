@@ -128,6 +128,12 @@ class ClaudeCodeHistoryParser:
         project_path = None
 
         for entry in entries:
+            # A message typed while Claude is working is stored as a
+            # queued_command attachment, not as a "user" entry
+            queued = self._queued_user_message(entry)
+            if queued:
+                entry = {**entry, "type": "user", "message": queued}
+
             entry_type = entry.get("type")
 
             if entry_type in ["user", "assistant"]:
@@ -166,6 +172,22 @@ class ClaudeCodeHistoryParser:
             updated_at=updated_at,
             tags=self._extract_tags(title, messages, project_path),
         )
+
+    @staticmethod
+    def _queued_user_message(entry: dict) -> Optional[dict]:
+        """Return a queued message the user typed, or None for anything else"""
+        att = entry.get("attachment")
+        if not isinstance(att, dict) or att.get("type") != "queued_command":
+            return None
+        origin = att.get("origin")
+        kind = origin.get("kind") if isinstance(origin, dict) else origin
+        if (
+            att.get("commandMode") != "prompt"
+            or att.get("isMeta")
+            or kind not in (None, "human")
+        ):
+            return None
+        return {"role": "user", "content": att.get("prompt")}
 
     def _parse_message(self, entry: dict) -> Optional[Message]:
         """Parse a message from JSONL entry"""

@@ -122,3 +122,33 @@ def test_code_history_parsing():
 
 if __name__ == "__main__":
     test_code_history_parsing()
+
+
+def _queued(prompt, **extra):
+    att = {"type": "queued_command", "prompt": prompt, "commandMode": "prompt"}
+    att.update(extra)
+    return {
+        "type": "attachment",
+        "sessionId": "s1",
+        "timestamp": "2026-05-08T12:01:00.000Z",
+        "attachment": att,
+    }
+
+
+def test_queued_message_typed_by_user_is_kept_but_other_origins_are_not(tmp_path):
+    path = tmp_path / "s1.jsonl"
+    _write_session_jsonl(path, "s1", "start")
+    with open(path, "a") as f:
+        for entry in (
+            _queued("typed mid-task"),
+            _queued("typed, human origin", origin={"kind": "human"}),
+            _queued("task done", origin={"kind": "task-notification"}),
+            _queued("from another session", origin="peer"),
+            _queued("meta", isMeta=True),
+            _queued("slash", commandMode="bash"),
+        ):
+            f.write(json.dumps(entry) + "\n")
+
+    conv = ClaudeCodeHistoryParser().parse(path)[0]
+    texts = [m.content for m in conv.messages]
+    assert texts == ["start", "typed mid-task", "typed, human origin"]
