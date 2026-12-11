@@ -4,7 +4,6 @@ message_count: 6
 tags:
 - code-session
 - python
-- javascript
 - debugging
 - api
 title: '[web-api] Help me create a basic Flask API with error handling'

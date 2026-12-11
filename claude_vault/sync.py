@@ -159,11 +159,11 @@ class SyncEngine:
                                 results["unchanged"] += 1
                             continue
 
-                    # Generate tags/metadata if missing
+                    # Always generate the summary; model tags only fill in when there are < 2
+                    metadata = self.tag_generator.generate_metadata(conv)
+                    conv.summary = metadata["summary"]
                     if not conv.tags or len(conv.tags) < 2:
-                        metadata = self.tag_generator.generate_metadata(conv)
                         conv.tags = metadata["tags"]
-                        conv.summary = metadata["summary"]
 
                     # Fingerprint recorded for this conversation; stays empty unless
                     # PII analysis ran to completion, so it is retried next sync

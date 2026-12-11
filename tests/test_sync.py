@@ -783,3 +783,27 @@ def test_dry_run_does_not_touch_the_search_index(tmp_path):
     _sync_with_analysis(engine, export_file, changed, _analysed(), dry_run=True)
 
     assert _index_chunks(engine) == ["first version"]
+
+
+def test_summary_is_generated_even_when_conversation_already_has_tags(tmp_path):
+    """Claude Code sessions arrive with a tag already; they still need a summary."""
+    export_file = tmp_path / "conversations.json"
+    export_file.write_text("[]")
+    (tmp_path / ".claude-vault").mkdir()
+    (tmp_path / "conversations").mkdir()
+
+    def convs(*_a, **_k):
+        conv = _make_conv("fix the api", uuid="conv-tagged-001", title="Tagged")
+        conv.tags = ["code-session", "python"]
+        return [conv]
+
+    engine = SyncEngine(tmp_path)
+    meta = {"tags": ["model-1", "model-2"], "summary": "the summary"}
+    with patch.object(engine.parser, "parse", side_effect=convs), patch.object(
+        engine.tag_generator, "generate_metadata", return_value=meta
+    ):
+        engine.sync(export_file)
+
+    text = next((tmp_path / "conversations").glob("*.md")).read_text()
+    assert "the summary" in text
+    assert "python" in text and "model-1" not in text
