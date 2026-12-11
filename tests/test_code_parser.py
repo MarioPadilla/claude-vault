@@ -122,3 +122,48 @@ def test_code_history_parsing():
 
 if __name__ == "__main__":
     test_code_history_parsing()
+
+
+def _queued(prompt, **extra):
+    att = {"type": "queued_command", "prompt": prompt, "commandMode": "prompt"}
+    att.update(extra)
+    return {
+        "type": "attachment",
+        "sessionId": "s1",
+        "timestamp": "2026-05-08T12:01:00.000Z",
+        "attachment": att,
+    }
+
+
+def test_queued_message_typed_by_user_is_kept_but_other_origins_are_not(tmp_path):
+    path = tmp_path / "s1.jsonl"
+    _write_session_jsonl(path, "s1", "start")
+    with open(path, "a") as f:
+        for entry in (
+            _queued("typed mid-task"),
+            _queued("typed, human origin", origin={"kind": "human"}),
+            _queued("task done", origin={"kind": "task-notification"}),
+            _queued("from another session", origin="peer"),
+            _queued("meta", isMeta=True),
+            _queued("slash", commandMode="bash"),
+            _queued("<command-name>/clear</command-name>"),
+            _queued(None),
+            _queued([{"type": "image"}]),
+        ):
+            f.write(json.dumps(entry) + "\n")
+
+    conv = ClaudeCodeHistoryParser().parse(path)[0]
+    texts = [m.content for m in conv.messages]
+    assert texts == ["start", "typed mid-task", "typed, human origin"]
+
+
+def test_forked_session_gets_its_own_id(tmp_path):
+    """A fork's transcript can start with the original's sessionId; the two
+    must still be separate conversations."""
+    original = tmp_path / ".claude" / "projects" / "p" / "orig-id.jsonl"
+    fork = tmp_path / ".claude" / "projects" / "p" / "fork-id.jsonl"
+    _write_session_jsonl(original, "orig-id", "hello")
+    _write_session_jsonl(fork, "orig-id", "hello")  # copied header
+
+    ids = {c.id for c in ClaudeCodeHistoryParser().parse(tmp_path / ".claude")}
+    assert ids == {"orig-id", "fork-id"}
