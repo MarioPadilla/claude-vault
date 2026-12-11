@@ -187,7 +187,13 @@ class ClaudeCodeHistoryParser:
             or kind not in (None, "human")
         ):
             return None
-        return {"role": "user", "content": att.get("prompt")}
+        prompt = att.get("prompt")
+        # Same noise filter as regular entries, and only plain text
+        if not isinstance(prompt, str) or not prompt.strip():
+            return None
+        if "<command-name>" in prompt or "<local-command-stdout>" in prompt:
+            return None
+        return {"role": "user", "content": prompt}
 
     def _parse_message(self, entry: dict) -> Optional[Message]:
         """Parse a message from JSONL entry"""

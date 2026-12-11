@@ -146,6 +146,9 @@ def test_queued_message_typed_by_user_is_kept_but_other_origins_are_not(tmp_path
             _queued("from another session", origin="peer"),
             _queued("meta", isMeta=True),
             _queued("slash", commandMode="bash"),
+            _queued("<command-name>/clear</command-name>"),
+            _queued(None),
+            _queued([{"type": "image"}]),
         ):
             f.write(json.dumps(entry) + "\n")
 
