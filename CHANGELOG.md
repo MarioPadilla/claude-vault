@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.2](https://github.com/MarioPadilla/claude-vault/compare/v0.9.1...v0.9.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **code:** give each Claude Code session its own ID from the filename ([#63](https://github.com/MarioPadilla/claude-vault/issues/63)) ([1f0e961](https://github.com/MarioPadilla/claude-vault/commit/1f0e961877d340da7d58e84733fec26ff82afb09))
+* **code:** keep messages typed while Claude was working ([#65](https://github.com/MarioPadilla/claude-vault/issues/65)) ([bc40a1e](https://github.com/MarioPadilla/claude-vault/commit/bc40a1eff2e685c97d13ba617336783cd45df92c))
+* **sync:** always generate a summary, even when tags already exist ([#66](https://github.com/MarioPadilla/claude-vault/issues/66)) ([37c29d6](https://github.com/MarioPadilla/claude-vault/commit/37c29d66699965c647073532994b2d8ff9bb5b77))
+* **sync:** stop conversations with the same date and title overwriting each other ([#64](https://github.com/MarioPadilla/claude-vault/issues/64)) ([72bfcf9](https://github.com/MarioPadilla/claude-vault/commit/72bfcf9eac7229feee42cc80ebf977b96f14137f))
+
 ## [0.9.1](https://github.com/MarioPadilla/claude-vault/compare/v0.9.0...v0.9.1) (2026-10-10)
 
 
