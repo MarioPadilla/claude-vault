@@ -1,3 +1,5 @@
+import pytest
+
 from claude_vault.privacy import (
     SCANNED,
     STALE,
@@ -77,17 +79,29 @@ def test_summarize_counts_and_explains_withheld():
     }
 
 
-def test_vault_summary_reads_files_and_survives_bad_ones(tmp_path):
+def test_vault_summary_counts_only_conversations_and_survives_bad_files(tmp_path):
     (tmp_path / "a.md").write_text(
         f"---\nuuid: a\npii_scanned: true\npii_detector: {V}\n---\nbody\n"
     )
     (tmp_path / "b.md").write_text("---\nuuid: b\n---\nbody\n")
+    # Not conversations: unreadable, and a note with no uuid
     (tmp_path / "c.md").write_bytes(b"\xff\xfe not frontmatter")
+    (tmp_path / "README.md").write_text("just a note\n")
     counts = vault_summary(tmp_path, V)
-    assert counts["total"] == 3
-    assert counts[SCANNED] == 1 and counts[UNSCANNED] == 2
-    assert counts["withheld"] == 2
+    assert counts["total"] == 2
+    assert counts[SCANNED] == 1 and counts[UNSCANNED] == 1
+    assert counts["withheld"] == 1
 
 
 def test_vault_summary_of_missing_dir_is_empty(tmp_path):
     assert vault_summary(tmp_path / "nope", V)["total"] == 0
+
+
+def test_risk_level_counts_even_without_the_detected_flag():
+    assert not evaluate(_meta(risk_level="high"), V).allowed
+    assert evaluate(_meta(risk_level="none"), V).allowed
+
+
+def test_policy_rejects_an_unknown_ceiling():
+    with pytest.raises(ValueError):
+        Policy(max_risk="medum")

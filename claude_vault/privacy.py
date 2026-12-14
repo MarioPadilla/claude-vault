@@ -29,6 +29,13 @@ class Policy:
     allow_unscanned: bool = False
     allow_stale: bool = False
 
+    def __post_init__(self) -> None:
+        # A typo must not quietly become a different ceiling
+        if self.max_risk not in _RISK_ORDER:
+            raise ValueError(
+                f"max_risk must be one of {sorted(_RISK_ORDER)}, got {self.max_risk!r}"
+            )
+
 
 @dataclass(frozen=True)
 class Verdict:
@@ -53,6 +60,7 @@ def evaluate(
     """Apply the policy to one conversation's frontmatter."""
     policy = policy or Policy()
     scan = scan_state(meta, detector_version)
+    risk = meta.get("risk_level")
     flagged = bool(meta.get("pii_detected"))
 
     if scan == UNSCANNED and not policy.allow_unscanned:
@@ -60,12 +68,12 @@ def evaluate(
     if scan == STALE and not policy.allow_stale:
         return Verdict(scan, False, "scanned by an older detector", flagged)
 
-    if flagged:
-        # A detection with no usable risk level is treated as the worst case
-        risk = meta.get("risk_level")
+    # A risk level counts even without the flag (a half-written or edited file),
+    # and a detection with no usable risk level is treated as the worst case
+    if flagged or risk is not None:
         if risk not in _RISK_ORDER:
             risk = "high"
-        if _RISK_ORDER[risk] > _RISK_ORDER.get(policy.max_risk, 0):
+        if _RISK_ORDER[risk] > _RISK_ORDER[policy.max_risk]:
             return Verdict(scan, False, f"{risk} risk", flagged)
 
     return Verdict(scan, True, None, flagged)
@@ -100,8 +108,15 @@ def summarize(verdicts: Iterable[Verdict]) -> Dict[str, int]:
 def vault_summary(
     conversations_dir: Path, detector_version: str, policy: Optional[Policy] = None
 ) -> Dict[str, int]:
-    """Summarize every conversation file in a vault."""
+    """Summarize every conversation file in a vault.
+
+    Only files with a uuid count: a README or a loose note in the folder is not
+    a conversation and would otherwise show up as "never scanned".
+    """
     files = (
         sorted(conversations_dir.rglob("*.md")) if conversations_dir.exists() else []
     )
-    return summarize(evaluate(read_meta(f), detector_version, policy) for f in files)
+    metas = (read_meta(f) for f in files)
+    return summarize(
+        evaluate(meta, detector_version, policy) for meta in metas if meta.get("uuid")
+    )
