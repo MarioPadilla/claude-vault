@@ -399,3 +399,17 @@ def test_verify_still_cleans_up_missing_files(tmp_path):
 
         assert result.exit_code == 0
         assert "Cleaned up 1 orphaned" in result.stdout
+
+
+def test_status_shows_pii_scan_counts(tmp_path):
+    """status says how many conversations were never scanned for PII"""
+    with runner.isolated_filesystem(temp_dir=tmp_path):
+        runner.invoke(app, ["init"])
+        (Path("conversations") / "a.md").write_text(
+            "---\nuuid: a\ntitle: A\n---\nbody\n"
+        )
+
+        result = runner.invoke(app, ["status"])
+
+        assert result.exit_code == 0
+        assert "1 never scanned" in result.stdout
