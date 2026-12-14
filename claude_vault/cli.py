@@ -13,6 +13,8 @@ from .config import get_config_path, load_config
 from .markdown import find_file_problem
 from .opencode_parser import OpenCodeParser
 from .parser import ClaudeExportParser
+from .pii import PIIDetector
+from .privacy import vault_summary
 from .semantic_search import SemanticSearchEngine
 from .state import StateManager
 from .sync import SyncEngine
@@ -335,6 +337,14 @@ def status(vault_path: Optional[Path] = None):
     if conversations:
         latest = max(conversations, key=lambda x: x["last_synced"])
         table.add_row("Last Sync", latest["last_synced"][:19])
+
+    privacy = vault_summary(vault_path / "conversations", PIIDetector().version)
+    if privacy["total"]:
+        table.add_row(
+            "PII Scan",
+            f"{privacy['scanned']} scanned, {privacy['unscanned']} never scanned, "
+            f"{privacy['stale']} out of date, {privacy['flagged']} flagged",
+        )
 
     console.print(table)
     console.print()
