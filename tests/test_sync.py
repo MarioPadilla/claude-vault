@@ -838,3 +838,44 @@ def test_summary_is_generated_even_when_conversation_already_has_tags(tmp_path):
     text = next((tmp_path / "conversations").glob("*.md")).read_text()
     assert "the summary" in text
     assert "python" in text and "model-1" not in text
+
+
+def _sync_convs(tmp_path, convs):
+    export_file = tmp_path / "conversations.json"
+    export_file.write_text("[]")
+    (tmp_path / ".claude-vault").mkdir(exist_ok=True)
+    (tmp_path / "conversations").mkdir(exist_ok=True)
+    engine = SyncEngine(tmp_path)
+    meta = {"tags": ["t1", "t2"], "summary": "s"}
+    with patch.object(engine.parser, "parse", return_value=convs), patch.object(
+        engine.tag_generator, "generate_metadata", return_value=meta
+    ):
+        return engine.sync(export_file)
+
+
+def test_sync_never_overwrites_a_hand_written_note(tmp_path):
+    """A note with no uuid at the target name is kept; the conversation gets
+    another name."""
+    (tmp_path / "conversations").mkdir()
+    note = tmp_path / "conversations" / "2024-01-01-hello.md"
+    note.write_text("my own note, no frontmatter")
+
+    result = _sync_convs(
+        tmp_path, [_make_conv("chat", uuid="aaaaaaaa-1111", title="hello")]
+    )
+
+    assert result["new"] == 1
+    assert note.read_text() == "my own note, no frontmatter"
+    assert len(list((tmp_path / "conversations").glob("*.md"))) == 2
+
+
+def test_same_title_conversations_with_a_shared_id_prefix_all_keep_a_file(tmp_path):
+    convs = [
+        _make_conv(f"text {n}", uuid=f"aaaaaaaa-{n}", title="hello") for n in "123"
+    ]
+
+    _sync_convs(tmp_path, convs)
+
+    files = list((tmp_path / "conversations").glob("*.md"))
+    assert len(files) == 3
+    assert {f.read_text().count("text ") for f in files} == {1}

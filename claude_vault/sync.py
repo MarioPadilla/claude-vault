@@ -375,29 +375,44 @@ class SyncEngine:
         return self._unique_path(self.conversations_dir / filename, conversation.id)
 
     @staticmethod
-    def _owns_path(path: Path, uuid: str) -> bool:
-        """True if path exists and its frontmatter uuid is this conversation's.
-
-        A file we can't read a uuid from counts as ours: never move away from
-        something we can't prove belongs to someone else.
-        """
-        if not path.exists():
-            return False
+    def _file_uuid(path: Path) -> Optional[str]:
+        """The uuid in a vault file's frontmatter, or None if it has none"""
         with open(path, encoding="utf-8", errors="replace") as f:
             if f.readline().strip() != "---":
-                return True
+                return None
             for line in f:
                 if line.strip() == "---":
                     break
                 if line.startswith("uuid:"):
-                    return line[5:].strip().strip("'\"") == uuid
-        return True
+                    return line[5:].strip().strip("'\"") or None
+        return None
+
+    @classmethod
+    def _owns_path(cls, path: Path, uuid: str) -> bool:
+        """True if path exists and its frontmatter uuid is this conversation's.
+
+        A file we can't read a uuid from counts as ours: an existing, recorded
+        file is never moved away from because we can't prove it is someone else's.
+        """
+        if not path.exists():
+            return False
+        found = cls._file_uuid(path)
+        return found is None or found == uuid
 
     def _unique_path(self, path: Path, uuid: str) -> Path:
-        """Add a short ID to the filename if another conversation holds it"""
-        if path.exists() and not self._owns_path(path, uuid):
-            return path.with_name(f"{path.stem}-{uuid[:8]}.md")
-        return path
+        """A path for a new file that can't overwrite someone else's.
+
+        A name is only reused if the file there is this conversation's. A file
+        with no uuid (a hand-written note) counts as someone else's here, because
+        writing a new conversation over it would lose it. Otherwise the first 8
+        characters of the ID are added, and the whole ID if that is taken too.
+        """
+        if not path.exists() or self._file_uuid(path) == uuid:
+            return path
+        short = path.with_name(f"{path.stem}-{uuid[:8]}.md")
+        if not short.exists() or self._file_uuid(short) == uuid:
+            return short
+        return path.with_name(f"{path.stem}-{uuid}.md")
 
     def _invalidate_embeddings(self, conversation_id: str) -> None:
         """Drop the search index entries built from a file that was just rewritten.
