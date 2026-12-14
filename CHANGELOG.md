@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/MarioPadilla/claude-vault/compare/v0.9.2...v0.10.0) (2026-12-14)
+
+
+### Features
+
+* **privacy:** add a policy for what is safe to show a model, and show scan counts in status ([#69](https://github.com/MarioPadilla/claude-vault/issues/69)) ([9a49b78](https://github.com/MarioPadilla/claude-vault/commit/9a49b789b1250fabe4756c326ef0049dbd386f4b))
+
+
+### Bug Fixes
+
+* **sync:** never overwrite a file that isn't this conversation's ([#70](https://github.com/MarioPadilla/claude-vault/issues/70)) ([f1f074c](https://github.com/MarioPadilla/claude-vault/commit/f1f074c364f86bae7cabeca7afd40f7a207e71da))
+
 ## [0.9.2](https://github.com/MarioPadilla/claude-vault/compare/v0.9.1...v0.9.2) (2026-12-11)
 
 
