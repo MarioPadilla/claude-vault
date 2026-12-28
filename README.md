@@ -103,6 +103,21 @@ claude-vault hook-uninstall    # remove it
 
 The hook starts the sync in the background, so quitting Claude Code doesn't wait for it. The output of the last run is in `.claude-vault/hook.log`. `claude-vault status` also warns when sessions close to the cleanup aren't in the vault yet.
 
+### Let an assistant search your history (MCP)
+
+A small read-only MCP server, so Claude Code (or any MCP client) can search past conversations. Needs Python 3.10+:
+
+```bash
+pip install 'claude-vault[mcp]'
+claude mcp add vault -- claude-vault mcp --vault-path ~/my-vault
+```
+
+It has three tools: `search`, `get_conversation` and `vault_status`. It only reads, and runs only while the client is using it.
+
+**Only scanned conversations are shown.** Anything never scanned for PII, scanned by an older detector, or flagged medium or high risk is withheld. `vault_status` says how many and why. To show more, sync with `--detect-pii`.
+
+To limit what it can see, add `--tag work` or `--project my-repo` (both repeatable). `--project` matches Claude Code sessions by the project name in their title.
+
 ### PII & sensitive content protection
 
 Scan conversations for personal or confidential data before they are written to disk.

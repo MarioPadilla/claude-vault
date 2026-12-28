@@ -1049,6 +1049,38 @@ def hook_uninstall():
         console.print("[yellow]⚠ No Claude Vault hook installed[/yellow]")
 
 
+@app.command()
+def mcp(
+    vault_path: Optional[Path] = None,
+    tag: Optional[List[str]] = typer.Option(
+        None, help="Only show conversations with this tag (repeatable)"
+    ),
+    project: Optional[List[str]] = typer.Option(
+        None, help="Only show Claude Code sessions from this project (repeatable)"
+    ),
+):
+    """Serve the vault read-only over MCP (stdio). Needs claude-vault[mcp]"""
+
+    from .mcp_server import Scope, VaultReader, serve
+
+    vault_path = (vault_path or Path.cwd()).resolve()
+    # stdout carries the MCP protocol, so errors go to stderr only
+    if not (vault_path / ".claude-vault").exists():
+        print(f"claude-vault: no vault at {vault_path}", file=sys.stderr)
+        raise typer.Exit(1)
+
+    reader = VaultReader(vault_path, Scope(tuple(tag or ()), tuple(project or ())))
+    try:
+        serve(reader)
+    except ImportError:
+        print(
+            "claude-vault: the MCP server needs Python 3.10+ and "
+            "pip install 'claude-vault[mcp]'",
+            file=sys.stderr,
+        )
+        raise typer.Exit(1) from None
+
+
 @app.command(hidden=True)
 def hook_sync(vault_path: Path = typer.Option(...)):
     """Run by the SessionEnd hook: sync the session that just ended"""
