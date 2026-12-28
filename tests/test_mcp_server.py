@@ -17,7 +17,7 @@ def _write(vault: Path, name: str, body: str, **meta) -> None:
     meta.setdefault("title", name)
     meta.setdefault("date", "2026-12-01")
     post = frontmatter.Post(body, **meta)
-    (folder / f"{name}.md").write_text(frontmatter.dumps(post))
+    (folder / f"{name}.md").write_text(frontmatter.dumps(post), encoding="utf-8")
 
 
 def _scanned(**meta):
