@@ -1,4 +1,8 @@
 import json
+import shlex
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union, cast
 
@@ -10,6 +14,13 @@ from rich.table import Table
 
 from .code_parser import ClaudeCodeHistoryParser
 from .config import get_config_path, load_config
+from .hooks import (
+    claude_home,
+    cleanup_period_days,
+    install_hook,
+    uninstall_hook,
+    unsynced_old_sessions,
+)
 from .markdown import find_file_problem
 from .opencode_parser import OpenCodeParser
 from .parser import ClaudeExportParser
@@ -347,6 +358,22 @@ def status(vault_path: Optional[Path] = None):
         )
 
     console.print(table)
+
+    cleanup_days = cleanup_period_days(claude_home() / "settings.json")
+    warn_days = max(cleanup_days - 5, 0)
+    at_risk = unsynced_old_sessions(
+        claude_home() / "projects", {c["uuid"] for c in conversations}, warn_days
+    )
+    if at_risk:
+        console.print(
+            f"\n[yellow]⚠ {at_risk} Claude Code session(s) older than {warn_days} "
+            f"days are not in the vault. Claude Code deletes sessions after "
+            f"{cleanup_days} days.[/yellow]"
+        )
+        console.print(
+            f"[dim]  Sync them now: claude-vault sync {claude_home()}\n"
+            "  Or sync every session as it ends: claude-vault hook-install[/dim]"
+        )
     console.print()
 
 
@@ -972,6 +999,83 @@ def watch_stop(vault_path: Optional[Path] = None):
         state.save_watch_state(watch_state)
     except PermissionError:
         console.print("[red]✗ Permission denied to stop watch process[/red]")
+
+
+@app.command()
+def hook_install(vault_path: Optional[Path] = None):
+    """Sync each Claude Code session into this vault when it ends"""
+
+    vault_path = (vault_path or Path.cwd()).resolve()
+    if not (vault_path / ".claude-vault").exists():
+        console.print("[red]✗ Error: Claude Vault not initialized[/red]")
+        raise typer.Exit(1)
+
+    exe = shutil.which("claude-vault") or "claude-vault"
+    command = (
+        f"{shlex.quote(exe)} hook-sync --vault-path {shlex.quote(str(vault_path))}"
+    )
+    settings = claude_home() / "settings.json"
+    try:
+        added = install_hook(settings, command)
+    except ValueError:
+        console.print(f"[red]✗ Error: {settings} is not valid JSON, fix it first[/red]")
+        raise typer.Exit(1) from None
+
+    if not added:
+        console.print(f"[yellow]⚠ Hook already installed in {settings}[/yellow]")
+        return
+    console.print(
+        f"[green]✓ Claude Code sessions will sync into {vault_path} when they end[/green]"
+    )
+    console.print(
+        f"[dim]Added a SessionEnd hook to {settings}. "
+        "Remove it with: claude-vault hook-uninstall[/dim]"
+    )
+
+
+@app.command()
+def hook_uninstall():
+    """Remove the Claude Code SessionEnd hook"""
+
+    settings = claude_home() / "settings.json"
+    try:
+        removed = uninstall_hook(settings)
+    except ValueError:
+        console.print(f"[red]✗ Error: {settings} is not valid JSON, fix it first[/red]")
+        raise typer.Exit(1) from None
+
+    if removed:
+        console.print(f"[green]✓ Removed the hook from {settings}[/green]")
+    else:
+        console.print("[yellow]⚠ No Claude Vault hook installed[/yellow]")
+
+
+@app.command(hidden=True)
+def hook_sync(vault_path: Path = typer.Option(...)):
+    """Run by the SessionEnd hook: sync the session that just ended"""
+
+    config_dir = vault_path / ".claude-vault"
+    if not config_dir.exists():
+        print(f"claude-vault: no vault at {vault_path}", file=sys.stderr)
+        raise typer.Exit(1)
+
+    try:
+        transcript = Path(json.load(sys.stdin)["transcript_path"])
+    except (ValueError, KeyError, TypeError):
+        raise typer.Exit(0) from None
+    if transcript.suffix != ".jsonl" or not transcript.is_file():
+        raise typer.Exit(0)
+
+    # Detached so quitting Claude Code doesn't wait for the sync
+    with open(config_dir / "hook.log", "w") as log:
+        subprocess.Popen(
+            [sys.executable, "-m", "claude_vault.cli", "sync", str(transcript)]
+            + ["--vault-path", str(vault_path), "--source", "code"],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
 
 
 if __name__ == "__main__":

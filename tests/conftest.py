@@ -18,3 +18,11 @@ def no_network(monkeypatch):
         raise requests.exceptions.ConnectionError(f"network disabled in tests: {url}")
 
     monkeypatch.setattr(requests.Session, "request", refuse)
+
+
+@pytest.fixture(autouse=True)
+def fake_claude_home(monkeypatch, tmp_path):
+    """Point ~/.claude at a temp dir so tests never read or edit the real one"""
+    home = tmp_path / "claude-home"
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home))
+    return home

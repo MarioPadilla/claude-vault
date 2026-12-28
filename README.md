@@ -92,6 +92,17 @@ claude-vault watch-status
 claude-vault watch-stop
 ```
 
+### Keep Claude Code sessions before they're deleted
+
+Claude Code deletes sessions after 30 days (`cleanupPeriodDays`). To sync each session into your vault as soon as it ends, add a `SessionEnd` hook:
+
+```bash
+claude-vault hook-install      # run inside your vault, adds the hook to ~/.claude/settings.json
+claude-vault hook-uninstall    # remove it
+```
+
+The hook starts the sync in the background, so quitting Claude Code doesn't wait for it. The output of the last run is in `.claude-vault/hook.log`. `claude-vault status` also warns when sessions close to the cleanup aren't in the vault yet.
+
 ### PII & sensitive content protection
 
 Scan conversations for personal or confidential data before they are written to disk.
