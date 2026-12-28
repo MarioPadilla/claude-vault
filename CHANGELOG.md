@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/MarioPadilla/claude-vault/compare/v0.10.0...v0.11.0) (2026-12-28)
+
+
+### Features
+
+* **code:** sync sessions when they end and warn before Claude Code deletes them ([#74](https://github.com/MarioPadilla/claude-vault/issues/74)) ([a493f4f](https://github.com/MarioPadilla/claude-vault/commit/a493f4f44ddd792403b7b7ed7d29ed1d1e5e5e46))
+
 ## [0.10.0](https://github.com/MarioPadilla/claude-vault/compare/v0.9.2...v0.10.0) (2026-12-14)
 
 
