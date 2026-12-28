@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -1069,16 +1070,15 @@ def mcp(
         print(f"claude-vault: no vault at {vault_path}", file=sys.stderr)
         raise typer.Exit(1)
 
-    reader = VaultReader(vault_path, Scope(tuple(tag or ()), tuple(project or ())))
-    try:
-        serve(reader)
-    except ImportError:
+    if importlib.util.find_spec("mcp") is None:
         print(
             "claude-vault: the MCP server needs Python 3.10+ and "
             "pip install 'claude-vault[mcp]'",
             file=sys.stderr,
         )
-        raise typer.Exit(1) from None
+        raise typer.Exit(1)
+
+    serve(VaultReader(vault_path, Scope(tuple(tag or ()), tuple(project or ()))))
 
 
 @app.command(hidden=True)

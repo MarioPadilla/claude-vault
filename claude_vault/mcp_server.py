@@ -7,7 +7,7 @@ withheld and counted, so an empty result doesn't look like a broken vault.
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterator, Tuple
+from typing import Any, Dict, Iterator, List, Tuple
 
 import frontmatter
 
@@ -19,6 +19,14 @@ MAX_CHARS = 40_000
 _PROJECT = re.compile(r"^\[([^\]]+)\] ")
 
 
+def _tags(meta: Dict[str, Any]) -> List[str]:
+    # Hand-edited frontmatter can hold a single tag as a string
+    tags = meta.get("tags")
+    if isinstance(tags, str):
+        return [tags]
+    return [str(t) for t in tags] if isinstance(tags, list) else []
+
+
 @dataclass(frozen=True)
 class Scope:
     """Which conversations the server can see at all. Empty means all."""
@@ -27,7 +35,7 @@ class Scope:
     projects: Tuple[str, ...] = ()
 
     def matches(self, meta: Dict[str, Any]) -> bool:
-        if self.tags and not set(self.tags) & set(meta.get("tags") or []):
+        if self.tags and not set(self.tags) & set(_tags(meta)):
             return False
         if self.projects:
             # Code sessions are titled "[project] first message"
@@ -60,25 +68,24 @@ class VaultReader:
             "uuid": str(post["uuid"]),
             "title": str(post.get("title", "")),
             "date": str(post.get("date", "")),
-            "tags": list(post.get("tags") or []),
+            "tags": _tags(post.metadata),
         }
 
     def search(self, query: str, limit: int = 10) -> Dict[str, Any]:
         terms = query.lower().split()
-        if not terms:
-            return {"results": [], "withheld_matches": 0}
-
         scored = []
         withheld = 0
         for post, verdict in self._entries():
+            # Never look inside withheld text: a per-query count would let a
+            # model probe it for secrets one character at a time
+            if not verdict.allowed:
+                withheld += 1
+                continue
             # Without this every conversation matches "claude" or "you"
             body = _MESSAGE_HEADING.sub("", post.content)
             text = f"{post.get('title', '')}\n{body}".lower()
             hits = [t for t in terms if t in text]
             if not hits:
-                continue
-            if not verdict.allowed:
-                withheld += 1
                 continue
             score = (len(hits), sum(text.count(t) for t in hits))
             start = max(body.lower().find(hits[0]) - 100, 0)
@@ -90,7 +97,7 @@ class VaultReader:
             {**self._summary(post), "snippet": snippet}
             for _, _, post, snippet in scored[: max(limit, 1)]
         ]
-        return {"results": results, "withheld_matches": withheld}
+        return {"results": results, "withheld_conversations": withheld}
 
     def get_conversation(self, uuid: str, offset: int = 0) -> Dict[str, Any]:
         for post, verdict in self._entries():

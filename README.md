@@ -116,7 +116,7 @@ It has three tools: `search`, `get_conversation` and `vault_status`. It only rea
 
 **Only scanned conversations are shown.** Anything never scanned for PII, scanned by an older detector, or flagged medium or high risk is withheld. `vault_status` says how many and why. To show more, sync with `--detect-pii`.
 
-To limit what it can see, add `--tag work` or `--project my-repo` (both repeatable). `--project` matches Claude Code sessions by the project name in their title.
+To limit what it can see, add `--tag work` or `--project my-repo` (both repeatable). `--project` matches Claude Code sessions by the `[project]` prefix in their title, which sessions started in your home folder don't have.
 
 ### PII & sensitive content protection
 

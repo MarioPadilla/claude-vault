@@ -39,7 +39,29 @@ def test_search_only_shows_allowed_and_counts_withheld(tmp_path):
 
     assert [r["uuid"] for r in result["results"]] == ["clean"]
     assert "docker build" in result["results"][0]["snippet"]
-    assert result["withheld_matches"] == 2
+    assert result["withheld_conversations"] == 2
+
+
+def test_search_cannot_probe_withheld_text(tmp_path):
+    _write(
+        tmp_path,
+        "risky",
+        "key sk-ant-q7x9k2",
+        **_scanned(pii_detected=True, risk_level="high"),
+    )
+    reader = VaultReader(tmp_path)
+
+    assert reader.search("sk-ant-q") == reader.search("sk-ant-z")
+
+
+def test_tags_as_string_or_number(tmp_path):
+    _write(tmp_path, "str", "docker", tags="work", **_scanned())
+    _write(tmp_path, "num", "docker", tags=5, **_scanned())
+
+    result = VaultReader(tmp_path, Scope(tags=("work",))).search("docker")
+
+    assert [(r["uuid"], r["tags"]) for r in result["results"]] == [("str", ["work"])]
+    assert len(VaultReader(tmp_path).search("docker")["results"]) == 2
 
 
 def test_search_ranks_more_terms_first(tmp_path):
