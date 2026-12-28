@@ -1,5 +1,4 @@
 import json
-import shlex
 import shutil
 import subprocess
 import sys
@@ -1011,24 +1010,24 @@ def hook_install(vault_path: Optional[Path] = None):
         raise typer.Exit(1)
 
     exe = shutil.which("claude-vault") or "claude-vault"
-    command = (
-        f"{shlex.quote(exe)} hook-sync --vault-path {shlex.quote(str(vault_path))}"
-    )
     settings = claude_home() / "settings.json"
     try:
-        added = install_hook(settings, command)
+        result = install_hook(settings, exe, vault_path)
     except ValueError:
         console.print(f"[red]✗ Error: {settings} is not valid JSON, fix it first[/red]")
         raise typer.Exit(1) from None
 
-    if not added:
-        console.print(f"[yellow]⚠ Hook already installed in {settings}[/yellow]")
+    if result == "unchanged":
+        console.print(
+            f"[yellow]⚠ Hook already installed for {vault_path} in {settings}[/yellow]"
+        )
         return
     console.print(
         f"[green]✓ Claude Code sessions will sync into {vault_path} when they end[/green]"
     )
+    action = "Updated the" if result == "updated" else "Added a"
     console.print(
-        f"[dim]Added a SessionEnd hook to {settings}. "
+        f"[dim]{action} SessionEnd hook in {settings}. "
         "Remove it with: claude-vault hook-uninstall[/dim]"
     )
 
@@ -1060,7 +1059,8 @@ def hook_sync(vault_path: Path = typer.Option(...)):
         raise typer.Exit(1)
 
     try:
-        transcript = Path(json.load(sys.stdin)["transcript_path"])
+        # Bytes, so a non-ASCII path isn't decoded with the Windows code page
+        transcript = Path(json.load(sys.stdin.buffer)["transcript_path"])
     except (ValueError, KeyError, TypeError):
         raise typer.Exit(0) from None
     if transcript.suffix != ".jsonl" or not transcript.is_file():

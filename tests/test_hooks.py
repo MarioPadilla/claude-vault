@@ -33,31 +33,44 @@ def _session(path: Path, days_old: float = 0, text: str = "hello") -> Path:
 
 def test_install_keeps_other_settings_and_is_idempotent(tmp_path):
     settings = tmp_path / "settings.json"
-    other = {"type": "command", "command": "echo bye"}
+    other = {"type": "command", "command": "echo adiós"}
     settings.write_text(
         json.dumps({"model": "opus", "hooks": {"SessionEnd": [{"hooks": [other]}]}})
     )
 
-    assert install_hook(settings, "claude-vault hook-sync --vault-path /v")
-    assert not install_hook(settings, "claude-vault hook-sync --vault-path /v")
+    assert install_hook(settings, "claude-vault", Path("/v")) == "added"
+    assert install_hook(settings, "claude-vault", Path("/v")) == "unchanged"
 
-    data = json.loads(settings.read_text())
+    data = json.loads(settings.read_text(encoding="utf-8"))
     assert data["model"] == "opus"
     handlers = [h for g in data["hooks"]["SessionEnd"] for h in g["hooks"]]
     assert handlers[0] == other
-    assert handlers[1]["command"] == "claude-vault hook-sync --vault-path /v"
+    assert handlers[1]["command"] == "claude-vault"
+    assert handlers[1]["args"] == ["hook-sync", "--vault-path", str(Path("/v"))]
     assert len(handlers) == 2
+    assert "adiós" in settings.read_text(encoding="utf-8")
+
+
+def test_install_from_another_vault_moves_the_hook(tmp_path):
+    settings = tmp_path / "settings.json"
+    install_hook(settings, "claude-vault", Path("/old"))
+
+    assert install_hook(settings, "claude-vault", Path("/new")) == "updated"
+
+    groups = json.loads(settings.read_text())["hooks"]["SessionEnd"]
+    handlers = [h for g in groups for h in g["hooks"]]
+    assert [h["args"][-1] for h in handlers] == [str(Path("/new"))]
 
 
 def test_uninstall_removes_only_ours(tmp_path):
     settings = tmp_path / "settings.json"
-    install_hook(settings, "claude-vault hook-sync --vault-path /v")
+    install_hook(settings, "claude-vault", Path("/v"))
     assert uninstall_hook(settings) == 1
     assert json.loads(settings.read_text()) == {}
 
     other = {"type": "command", "command": "echo bye"}
     settings.write_text(json.dumps({"hooks": {"SessionEnd": [{"hooks": [other]}]}}))
-    install_hook(settings, "claude-vault hook-sync --vault-path /v")
+    install_hook(settings, "claude-vault", Path("/v"))
     assert uninstall_hook(settings) == 1
     assert json.loads(settings.read_text()) == {
         "hooks": {"SessionEnd": [{"hooks": [other]}]}
@@ -86,9 +99,8 @@ def test_hook_install_cli_writes_vault_path(tmp_path, fake_claude_home):
 
     assert result.exit_code == 0
     data = json.loads((fake_claude_home / "settings.json").read_text())
-    command = data["hooks"]["SessionEnd"][0]["hooks"][0]["command"]
-    assert "hook-sync --vault-path" in command
-    assert vault in command
+    handler = data["hooks"]["SessionEnd"][0]["hooks"][0]
+    assert handler["args"] == ["hook-sync", "--vault-path", vault]
 
 
 def test_cleanup_period_days(tmp_path):

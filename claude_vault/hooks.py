@@ -22,25 +22,39 @@ def _read_settings(path: Path) -> dict:
 
 def _write_settings(path: Path, settings: dict):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    text = json.dumps(settings, indent=2, ensure_ascii=False)
+    path.write_text(text + "\n", encoding="utf-8")
 
 
 def _is_ours(handler: dict) -> bool:
-    command = str(handler.get("command", ""))
-    return "claude-vault" in command and "hook-sync" in command
+    parts = [handler.get("command", ""), *handler.get("args", [])]
+    text = " ".join(str(p) for p in parts)
+    return "claude-vault" in text and "hook-sync" in text
 
 
-def install_hook(settings_path: Path, command: str) -> bool:
-    """Add the SessionEnd hook. False if one is already there."""
-    settings = _read_settings(settings_path)
-    groups = settings.setdefault("hooks", {}).setdefault("SessionEnd", [])
-    if any(_is_ours(h) for g in groups for h in g.get("hooks", [])):
-        return False
+def install_hook(settings_path: Path, exe: str, vault_path: Path) -> str:
+    """Point the SessionEnd hook at vault_path: "added", "updated" or "unchanged" """
+    # Exec form (args) needs no shell quoting, so it works in PowerShell too.
     # hook-sync returns at once; the timeout only lifts the 1.5s SessionEnd
     # budget so a cold Python start isn't cut off
-    groups.append({"hooks": [{"type": "command", "command": command, "timeout": 10}]})
+    handler = {
+        "type": "command",
+        "command": exe,
+        "args": ["hook-sync", "--vault-path", str(vault_path)],
+        "timeout": 10,
+    }
+    settings = _read_settings(settings_path)
+    groups = settings.get("hooks", {}).get("SessionEnd", [])
+    ours = [h for g in groups for h in g.get("hooks", []) if _is_ours(h)]
+    if ours == [handler]:
+        return "unchanged"
+    if ours:
+        uninstall_hook(settings_path)
+        settings = _read_settings(settings_path)
+    groups = settings.setdefault("hooks", {}).setdefault("SessionEnd", [])
+    groups.append({"hooks": [handler]})
     _write_settings(settings_path, settings)
-    return True
+    return "updated" if ours else "added"
 
 
 def uninstall_hook(settings_path: Path) -> int:
