@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/MarioPadilla/claude-vault/compare/v0.11.0...v0.12.0) (2026-12-28)
+
+
+### Features
+
+* **mcp:** read-only MCP server over the vault ([#77](https://github.com/MarioPadilla/claude-vault/issues/77)) ([935a5be](https://github.com/MarioPadilla/claude-vault/commit/935a5be02602a510cbaf2dd7ece19b9ce94bdca6))
+
 ## [0.11.0](https://github.com/MarioPadilla/claude-vault/compare/v0.10.0...v0.11.0) (2026-12-28)
 
 
